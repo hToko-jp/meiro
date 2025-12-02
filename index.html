@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>悪ガキすばりょう迷路</title>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --maze-bg: #ecf0f1;
+            --wall-color: #34495e;
+            --player-color: #3498db;
+            --goal-color: #e74c3c;
+            --text-color: #ecf0f1;
+            --btn-bg: #e67e22;
+            --btn-shadow: #d35400;
+        }
+
+        body {
+            font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            touch-action: none; /* 全体のスクロールは禁止 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        h1 { margin: 5px 0; font-size: 1rem; }
+
+        .game-info {
+            display: flex; gap: 15px; margin-bottom: 5px;
+            font-size: 0.9rem; font-weight: bold;
+            flex-shrink: 0; /* 縮小しない */
+        }
+
+        .canvas-container {
+            position: relative;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            border-radius: 4px;
+            background-color: var(--wall-color);
+            padding: 2px;
+            
+            /* スクロール対応の修正 */
+            overflow: auto; /* はみ出たらスクロール */
+            touch-action: pan-x pan-y; /* 迷路内のスクロール操作を許可 */
+            -webkit-overflow-scrolling: touch; /* iOS慣性スクロール */
+            
+            /* 中央寄せと左上基準の両立 */
+            display: block; 
+            text-align: center; /* 小さいときは中央に */
+            
+            /* 画面内に収めるための最大サイズ指定（ボタンエリアを残す） */
+            width: 95vw;
+            max-width: 95vw;
+            max-height: 60vh; /* ボタンエリアのために高さを制限 */
+        }
+
+        canvas { 
+            display: inline-block; /* text-align:centerで中央寄せするため */
+            background-color: var(--wall-color);
+            vertical-align: bottom;
+        }
+
+        /* スタート画面 */
+        #start-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(44, 62, 80, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+        }
+        
+        .big-btn {
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #2ecc71;
+            transition: transform 0.1s;
+        }
+        .big-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #2ecc71; }
+
+        /* 操作ボタンエリア */
+        .controls {
+            display: grid;
+            margin-top: 10px;
+            grid-template-columns: 45px 45px 45px;
+            grid-template-rows: 45px 45px;
+            gap: 6px;
+            justify-content: center;
+            align-items: center;
+            flex-shrink: 0; /* 縮小しない */
+        }
+
+        .control-btn {
+            width: 45px; height: 45px;
+            background-color: var(--btn-bg);
+            border: none; border-radius: 8px;
+            box-shadow: 0 3px 0 var(--btn-shadow);
+            color: white; font-size: 18px;
+            cursor: pointer;
+            display: flex; justify-content: center; align-items: center;
+            touch-action: manipulation;
+        }
+
+        .control-btn:active, .control-btn.active {
+            transform: translateY(3px); box-shadow: 0 0 0 var(--btn-shadow);
+        }
+        .control-btn.up { grid-column: 2; grid-row: 1; }
+        .control-btn.left { grid-column: 1; grid-row: 2; }
+        .control-btn.down { grid-column: 2; grid-row: 2; }
+        .control-btn.right { grid-column: 3; grid-row: 2; }
+
+        .btn-reset {
+            margin-top: 10px; padding: 8px 16px;
+            background-color: #16a085; color: white;
+            border: none; border-radius: 5px;
+            font-size: 0.8rem; cursor: pointer;
+            box-shadow: 0 3px 0 #1abc9c;
+            flex-shrink: 0;
+        }
+        .btn-reset:active { transform: translateY(2px); box-shadow: 0 1px 0 #1abc9c; }
+
+        .modal {
+            display: none; position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center; align-items: center;
+            z-index: 100;
+        }
+        .modal-content {
+            background: white; color: #333;
+            padding: 20px; border-radius: 10px;
+            text-align: center; min-width: 200px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1>悪ガキすばりょう迷路</h1>
+        <p style="margin-bottom: 20px;">ゴールを目指そう！</p>
+        <button class="big-btn" onclick="startGame()">スタート</button>
+    </div>
+
+    <h1>悪ガキすばりょう迷路</h1>
+    
+    <div class="game-info">
+        <span id="level-display">Level: 1</span>
+        <span id="timer">Time: 0.0s</span>
+    </div>
+
+    <!-- コンテナにID追加 -->
+    <div class="canvas-container" id="canvas-container">
+        <canvas id="mazeCanvas"></canvas>
+    </div>
+
+    <div class="controls">
+        <button class="control-btn left" id="btn-left">←</button>
+        <button class="control-btn up" id="btn-up">↑</button>
+        <button class="control-btn down" id="btn-down">↓</button>
+        <button class="control-btn right" id="btn-right">→</button>
+    </div>
+
+    <button class="btn-reset" onclick="resetGame()">やりなおす</button>
+
+    <div id="winModal" class="modal">
+        <div class="modal-content">
+            <h2>🎉 ゴール！ 🎉</h2>
+            <p>タイム: <span id="final-time"></span>秒</p>
+            <button class="btn-reset" onclick="nextLevel()">次のレベルへ</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mazeCanvas');
+        const container = document.getElementById('canvas-container'); // コンテナ取得
+        const ctx = canvas.getContext('2d');
+        const timerElement = document.getElementById('timer');
+        const levelElement = document.getElementById('level-display');
+        const winModal = document.getElementById('winModal');
+        const startScreen = document.getElementById('start-screen');
+        const finalTimeSpan = document.getElementById('final-time');
+
+        let cellSize = 20; 
+        let mazeWidth = 35; 
+        let mazeHeight = 35;
+        let maze = [];
+        let mazeColors = []; 
+        let player = { x: 1, y: 1 };
+        let goal = { x: 0, y: 0 };
+        
+        let startTime;
+        let timerInterval;
+        let isGameRunning = false;
+        let currentLevel = 1;
+        
+        let moveInterval = null;
+        let isTouching = false;
+
+        function startGame() {
+            startScreen.style.display = 'none';
+            document.body.focus();
+            initGame();
+        }
+
+        function initGame() {
+            startLevel(1);
+        }
+
+        function startLevel(level) {
+            currentLevel = level;
+            levelElement.innerText = `Level: ${currentLevel}`;
+            
+            const baseSize = 35 + (currentLevel - 1) * 4; 
+            mazeWidth = baseSize;
+            mazeHeight = baseSize;
+
+            generateMaze();
+            
+            player.x = 1;
+            player.y = 1;
+            goal.x = mazeWidth - 2;
+            goal.y = mazeHeight - 2;
+
+            resizeCanvas();
+
+            // 新しいレベル開始時にスクロール位置を左上（スタート地点）に戻す
+            if (container) {
+                container.scrollTop = 0;
+                container.scrollLeft = 0;
+            }
+
+            isGameRunning = true;
+            startTime = Date.now();
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(updateTimer, 100);
+            
+            winModal.style.display = 'none';
+        }
+
+        function resizeCanvas() {
+            // ボタンエリア等を考慮して高さを制限するが、
+            // スクロール可能にするため、セルサイズの下限を設けて迷路がつぶれないようにする
+            
+            const uiHeightReserved = 250; 
+            const maxWidth = window.innerWidth - 20; 
+            const maxHeight = window.innerHeight - uiHeightReserved;
+            
+            let minCellSize = 8; // 最低でもこのサイズは確保（これより小さくなると見えないので）
+
+            // 画面に収まるサイズを計算
+            let calcSize = Math.floor(Math.min(maxWidth / mazeWidth, maxHeight / mazeHeight));
+            
+            // 計算結果が小さすぎる場合は、最小サイズを採用（この場合、画面からはみ出してスクロールになる）
+            cellSize = Math.max(calcSize, minCellSize);
+            
+            canvas.width = mazeWidth * cellSize;
+            canvas.height = mazeHeight * cellSize;
+            
+            draw();
+        }
+
+        function getRandomColor() {
+            const hue = Math.floor(Math.random() * 360);
+            return `hsl(${hue}, 70%, 85%)`;
+        }
+
+        function generateMaze() {
+            maze = Array.from({ length: mazeHeight }, () => Array(mazeWidth).fill(1));
+            mazeColors = Array.from({ length: mazeHeight }, () => Array(mazeWidth).fill(null));
+            
+            const cells = [{x: 1, y: 1}];
+            maze[1][1] = 0;
+            mazeColors[1][1] = getRandomColor(); 
+
+            const directions = [
+                { dx: 0, dy: -2 }, { dx: 0, dy: 2 }, 
+                { dx: -2, dy: 0 }, { dx: 2, dy: 0 }
+            ];
+
+            while (cells.length > 0) {
+                let index = Math.floor(Math.random() * cells.length);
+                if (Math.random() > 0.5) { 
+                     index = cells.length - 1;
+                }
+
+                const {x, y} = cells[index];
+                
+                const shuffledDirs = [...directions].sort(() => Math.random() - 0.5);
+                let moved = false;
+
+                for (const dir of shuffledDirs) {
+                    const nx = x + dir.dx;
+                    const ny = y + dir.dy;
+
+                    if (nx > 0 && nx < mazeWidth && ny > 0 && ny < mazeHeight && maze[ny][nx] === 1) {
+                        maze[ny][nx] = 0;
+                        mazeColors[ny][nx] = getRandomColor(); 
+
+                        const mx = x + dir.dx/2;
+                        const my = y + dir.dy/2;
+                        maze[my][mx] = 0;
+                        mazeColors[my][mx] = mazeColors[ny][nx];
+
+                        cells.push({x: nx, y: ny});
+                        moved = true;
+                        break; 
+                    }
+                }
+
+                if (!moved) {
+                    cells.splice(index, 1);
+                }
+            }
+        }
+
+        function draw() {
+            if (!ctx) return;
+            if (!maze || maze.length === 0) return;
+
+            ctx.fillStyle = '#34495e';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let y = 0; y < mazeHeight; y++) {
+                if (!maze[y]) continue; 
+                for (let x = 0; x < mazeWidth; x++) {
+                    if (maze[y][x] === 0) {
+                        ctx.fillStyle = mazeColors[y][x] || '#ecf0f1'; 
+                        ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+                    }
+                }
+            }
+
+            // ゴール
+            const gx = goal.x * cellSize + cellSize / 2;
+            const gy = goal.y * cellSize + cellSize / 2;
+            
+            ctx.beginPath();
+            ctx.arc(gx, gy, cellSize * 0.4, 0, Math.PI * 2);
+            ctx.fillStyle = '#e74c3c'; // 赤
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = Math.max(1, cellSize * 0.1);
+            ctx.stroke();
+
+            if (cellSize > 12) {
+                ctx.fillStyle = '#fff';
+                ctx.font = `bold ${cellSize*0.6}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('G', gx, gy + 1);
+            }
+
+            // プレイヤー
+            const px = player.x * cellSize + cellSize / 2;
+            const py = player.y * cellSize + cellSize / 2;
+
+            ctx.beginPath();
+            ctx.arc(px, py, cellSize * 0.4, 0, Math.PI * 2);
+            ctx.fillStyle = '#3498db'; // 青
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = Math.max(1, cellSize * 0.15); // 少し太めに
+            ctx.stroke();
+        }
+
+        function movePlayer(dx, dy) {
+            if (!isGameRunning) return;
+
+            const nextX = player.x + dx;
+            const nextY = player.y + dy;
+
+            if (nextX >= 0 && nextX < mazeWidth && nextY >= 0 && nextY < mazeHeight) {
+                if (maze[nextY][nextX] === 0) {
+                    player.x = nextX;
+                    player.y = nextY;
+                    draw();
+                    
+                    // プレイヤーが画面外に出ないように自動スクロール（簡易版）
+                    ensurePlayerVisible();
+                    
+                    checkWin();
+                }
+            }
+        }
+        
+        // プレイヤーが画面内に見えるようにスクロール位置を調整する
+        function ensurePlayerVisible() {
+            if (!container) return;
+            
+            const px = player.x * cellSize;
+            const py = player.y * cellSize;
+            
+            // 現在のスクロール位置と表示範囲
+            const scrollLeft = container.scrollLeft;
+            const scrollTop = container.scrollTop;
+            const clientWidth = container.clientWidth;
+            const clientHeight = container.clientHeight;
+            
+            // マージン（端っこギリギリにならないように）
+            const margin = cellSize * 2;
+            
+            // 右にはみ出ている場合
+            if (px + cellSize + margin > scrollLeft + clientWidth) {
+                container.scrollLeft = px + cellSize + margin - clientWidth;
+            }
+            // 左にはみ出ている場合
+            if (px - margin < scrollLeft) {
+                container.scrollLeft = px - margin;
+            }
+            // 下にはみ出ている場合
+            if (py + cellSize + margin > scrollTop + clientHeight) {
+                container.scrollTop = py + cellSize + margin - clientHeight;
+            }
+            // 上にはみ出ている場合
+            if (py - margin < scrollTop) {
+                container.scrollTop = py - margin;
+            }
+        }
+
+        function checkWin() {
+            if (player.x === goal.x && player.y === goal.y) {
+                isGameRunning = false;
+                stopMoveLoop();
+                clearInterval(timerInterval);
+                const time = ((Date.now() - startTime) / 1000).toFixed(2);
+                finalTimeSpan.innerText = time;
+                winModal.style.display = 'flex';
+            }
+        }
+
+        function updateTimer() {
+            if(!isGameRunning) return;
+            const time = ((Date.now() - startTime) / 1000).toFixed(1);
+            timerElement.innerText = `Time: ${time}s`;
+        }
+
+        function resetGame() {
+            stopMoveLoop();
+            startLevel(1);
+        }
+
+        function nextLevel() {
+            stopMoveLoop();
+            startLevel(currentLevel + 1);
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (!isGameRunning) return;
+
+            if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)) {
+                e.preventDefault();
+                if (e.key === 'ArrowUp') movePlayer(0, -1);
+                if (e.key === 'ArrowDown') movePlayer(0, 1);
+                if (e.key === 'ArrowLeft') movePlayer(-1, 0);
+                if (e.key === 'ArrowRight') movePlayer(1, 0);
+            }
+        });
+
+        function setupButton(id, dx, dy) {
+            const btn = document.getElementById(id);
+            
+            const startHandler = (e) => {
+                if (e.cancelable) e.preventDefault();
+                if (isTouching) return;
+                isTouching = true;
+                
+                btn.classList.add('active');
+                movePlayer(dx, dy);
+                
+                moveInterval = setTimeout(() => {
+                    moveInterval = setInterval(() => {
+                        movePlayer(dx, dy);
+                    }, 80);
+                }, 300);
+            };
+
+            const endHandler = (e) => {
+                if (e.cancelable) e.preventDefault();
+                stopMoveLoop();
+                btn.classList.remove('active');
+                isTouching = false;
+            };
+
+            btn.addEventListener('mousedown', startHandler);
+            btn.addEventListener('mouseup', endHandler);
+            btn.addEventListener('mouseleave', endHandler);
+
+            btn.addEventListener('touchstart', startHandler, {passive: false});
+            btn.addEventListener('touchend', endHandler);
+            btn.addEventListener('touchcancel', endHandler);
+        }
+
+        function stopMoveLoop() {
+            if (moveInterval) {
+                clearInterval(moveInterval); 
+                clearTimeout(moveInterval);
+                moveInterval = null;
+            }
+        }
+
+        setupButton('btn-left', -1, 0);
+        setupButton('btn-up', 0, -1);
+        setupButton('btn-down', 0, 1);
+        setupButton('btn-right', 1, 0);
+
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(() => {
+                resizeCanvas();
+            }, 100);
+        });
+
+    </script>
+</body>
+</html>
